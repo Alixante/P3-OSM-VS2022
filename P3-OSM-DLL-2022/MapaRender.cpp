@@ -1,4 +1,6 @@
 #include "pch.h"
+#include "Timers.h"
+#include "Log.h"
 #include "MapaRender.h"
 #include "Util.h"
 
@@ -81,6 +83,8 @@ std::vector<PoiBridge> MapaRender::renderPois() {
 }
 
 // DO NOT TOUCH THIS
+/*
+
 void MapaRender::construeixOSM(const std::string& path_map) {
     if (m_mapaBase != nullptr) {
         std::vector<XmlElement> result = m_xml4osm_util->parseXML(path_map.c_str());
@@ -93,6 +97,31 @@ void MapaRender::construeixOSM(const std::string& path_map) {
         Util::escriuEnMonitor("No has instanciat correctament MapaBase!");
     }
 }
+*/
+// DO NOT TOUCH THIS  (temporal: solo para medir, restaurar antes de entregar)
+void MapaRender::construeixOSM(const std::string& path_map) {
+    if (m_mapaBase != nullptr) {
+        obreConsola();
+        LOG("Inici carrega...");
+        TIMERS_RESET();
 
+        std::vector<XmlElement> result;
+        {
+            TIMER("1 parseXML (profes)");
+            result = m_xml4osm_util->parseXML(path_map.c_str());
+        }
+        LOG("XmlElements llegits: " << result.size());
+
+        if (!result.empty()) {
+            TIMER("2 parsejaXmlElements (teu)");
+            m_mapaBase->parsejaXmlElements(result);
+        }
+
+        TIMERS_REPORT();
+    }
+    else {//Aquest missatge sortirà quan encara no has fet la part del projecte que carrega el mapa
+        Util::escriuEnMonitor("No has instanciat correctament MapaBase!");
+    }
+}
 
 #endif //defined(_MSC_VER)

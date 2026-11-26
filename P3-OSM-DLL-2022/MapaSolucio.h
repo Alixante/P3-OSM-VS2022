@@ -49,10 +49,13 @@ private:
 
 
 
-	bool findValueAtribut(XmlElement& x, const std::string& searchString);
-	bool findValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia);
+	bool findValueAtribut(XmlElement& x, const std::string& searchString, std::string& outStr);
+
+	//Per eficiencia, hi ha un findFills que si el troba l'escriu a outStr
+	bool findValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia = "");
+	bool findValueFills(XmlElement& x, const std::string& searchString, std::string& outStr, const std::string& referencia = "");
 	std::string extractValueAtribut(XmlElement& x, const std::string& searchString);
-	std::string extractValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia);
+	std::string extractValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia = "");
 	Coordinate extractCoordinates(XmlElement& x);
 
 

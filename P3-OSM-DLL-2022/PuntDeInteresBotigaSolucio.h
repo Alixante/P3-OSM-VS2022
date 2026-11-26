@@ -23,9 +23,9 @@ public:
 	Coordinate getCoord();
 	unsigned int getColor() override;
 
-	void setShopValue(std::string value) { m_tagShopValue = value; }
-	void setOpeningHoursValue(std::string value) { m_tagOpeningHoursValue = value; }
-	void setWheelchair(bool wheel) { m_wheelchair = wheel; }
+	//void setShopValue(std::string value) { m_tagShopValue = value; }
+	//void setOpeningHoursValue(std::string value) { m_tagOpeningHoursValue = value; }
+	//void setWheelchair(bool wheel) { m_wheelchair = wheel; }
 
 
 	std::unordered_map<std::string, std::string> m_atributs;

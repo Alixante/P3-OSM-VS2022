@@ -1,5 +1,12 @@
 #include "pch.h"
 
+
+#include "Log.h"
+#include "Timers.h"
+
+
+
+
 #include "Util.h"
 #include "Common.h"
 #include <vector>
@@ -20,22 +27,10 @@
 
 void MapaSolucio::getPdis(std::vector<PuntDeInteresBase*>& pdis) //Pasar puntos de interes a mapa solución
 {
-	/*
 	pdis.clear();
-
-	Coordinate cordenada1 = {41.4918606, 2.146541};
-	pdis.push_back(new PuntDeInteresBotigaSolucio("bakery", "", false, cordenada1, "La millor Pastisseria"));
-
-	std::cout << "Instanciat Botiga" << std::endl;
-
-	Coordinate cordenada2 = {41.4902204, 2.1406477};
-	pdis.push_back(new PuntDeInteresRestaurantSolucio("regional", true, cordenada2, "El Millor Restaurant"));
-	*/
-
 	for (auto it = m_puntsInteres.begin();it != m_puntsInteres.end();it++) {
 		pdis.push_back(it->second);
 	}
-
 }
 
 
@@ -43,18 +38,14 @@ void MapaSolucio::getPdis(std::vector<PuntDeInteresBase*>& pdis) //Pasar puntos 
 void MapaSolucio::getCamins(std::vector<CamiBase*>& cami)
 {
 	cami.clear();
-	//cami.push_back(new CamiSolucio());
 
 	for (int i = 0; i < m_camins.size(); i++)
 	{
 		cami.push_back(m_camins[i]);
 	}
-	
-
 }
 
-
-
+/*
 void MapaSolucio::parsejaXmlElements(std::vector<XmlElement>& xmlElements)
 {
 	//Primer pass per trobar les fer a camins
@@ -91,6 +82,7 @@ void MapaSolucio::parsejaXmlElements(std::vector<XmlElement>& xmlElements)
 				insertNode(*it);
 			}
 		}
+		
 	}
 
 	//Util::escriuEnMonitor("P=" + std::to_string(m_puntsInteres.size()) +
@@ -102,6 +94,65 @@ void MapaSolucio::parsejaXmlElements(std::vector<XmlElement>& xmlElements)
 
 }
 
+*/
+
+/// <summary>
+/// Passa per tots els elements del xml i els guarda en les seves estructures de dades depenent del tipus que son
+/// </summary>
+/// <param name="xmlElements">Llista de <see cref="XmlElement"/></param>
+void MapaSolucio::parsejaXmlElements(std::vector<XmlElement>& xmlElements)
+{
+	//Primer pass per trobar les fer a camins
+	//afegirem tots a m_puntsInteres i despres afegirem als camins
+	//Anirem pels camins d'un en un, treient les refs de m_puntsInteres i afegintlos a 
+	TIMER("TOTAL parseja");
+	for (size_t i = 0; i < m_camins.size(); i++) delete m_camins[i];
+	m_camins.clear();
+	m_puntsInteres.clear();
+	m_nodesVia.clear();
+
+	std::vector<XmlElement>::iterator it;
+	for (auto it = xmlElements.begin(); it != xmlElements.end(); ++it)
+	{
+		if (it->id_element == "way")
+		{
+			TIMER("insertCami");
+			insertCami(*it);
+		}
+		else if (it->id_element == "node")
+		{
+			{
+				TIMER("insertNode");
+				insertNode(*it);
+			}
+
+			bool pdi;
+			{
+				TIMER("isPdis");
+				pdi = isPdis(it);
+			}
+
+			if (pdi)
+			{
+				TIMER("insertPdis");
+				insertPdis(*it);
+			}
+		}
+	}
+
+	{
+		TIMER("processNodesIntoCamins");
+		processNodesIntoCamins();
+	}
+		TIMERS_REPORT();
+
+	LOG("Nodes via: " << m_nodesVia.size() << "	Camins: " << m_camins.size() << "  PDIs : " << m_puntsInteres.size());
+
+}
+
+/// @brief Revisa si el element passat es un punt de interes
+/// @param Apuntador a iterador de XmlElement pel element que volem verificar
+/// @return true si es un punt de interes
 bool MapaSolucio::isPdis(std::vector<XmlElement>::iterator it)
 {
 	for (int i = 0; i < it->fills.size(); i++)
@@ -128,26 +179,11 @@ bool MapaSolucio::isPdis(std::vector<XmlElement>::iterator it)
 }
 
 //Los pdis no tienen ni highway ni public transport ni entrance y tienen el tag name
-/*
-void MapaSolucio::insertPdis(XmlElement& x)
-{
 
-	PuntDeInteresBase* pdis;
-	std::string ref = extractValueAtribut(x, "id");
-	//Separar botiga de restaurant
-
-	if (findValueFills(x, "amenity", ""))
-	{
-		pdis = constructRestaurant(x);
-	}
-
-	else if(findValueFills(x, "shop", ""))
-	{
-		pdis = constructBotiga(x);
-	}
-
-	m_puntsInteres.insert(std::make_pair(ref, pdis));
-}*/
+/// <summary>
+/// Inserta els punts de interes creant la seva classe respectiva a m_puntsInteres
+/// </summary>
+/// <param name="x"></param>
 void MapaSolucio::insertPdis(XmlElement& x)
 {
 
@@ -155,11 +191,11 @@ void MapaSolucio::insertPdis(XmlElement& x)
 	std::string ref = extractValueAtribut(x, "id");
 	//Separar botiga de restaurant
 
-	if (findValueFills(x, "amenity", ""))
+	if (findValueFills(x, "amenity"))
 	{
 		pdis = constructRestaurant(x);
 	}
-	else if (findValueFills(x, "shop", ""))
+	else if (findValueFills(x, "shop"))
 	{
 		pdis = constructBotiga(x);
 	}
@@ -217,11 +253,12 @@ void MapaSolucio::insertCami(XmlElement& x)
 }
 */
 
-
+/// @brief Inserta un camí a m_camins, que són els "wrappers" que enmagatzemen els ids dels nodes de cami
+/// @param x -> Apuntador a XmlElement
 void MapaSolucio::insertCami(XmlElement& x)
 {
 	// Nomes highway
-	if (!findValueFills(x, "highway", ""))
+	if (!findValueFills(x, "highway"))
 	{
 		return;
 	}
@@ -246,6 +283,9 @@ void MapaSolucio::insertCami(XmlElement& x)
 	m_camins.push_back(cSolucio);
 }
 
+
+/// @brief Inserta un node al unordered map utilitzant el id de referencia com a key i les coordenades com a valor
+/// @param x -> Apuntador a XmlElement 
 void MapaSolucio::insertNode(XmlElement& x)
 {
 	//AÑADE EL NODO CON SU REF COMO KEY Y SUS COORDS COMO VALOR A m_nodesVIa de MapaSolucio
@@ -268,29 +308,25 @@ void MapaSolucio::insertNode(XmlElement& x)
 	m_nodesVia.insert(nodo);
 }
 
+/// @brief Recorre els camins a m_camins, busca cada node de cami en el unordered map i 
+/// guarda les coordenades adients en el cami corresponent
 void MapaSolucio::processNodesIntoCamins()
 {
 	// RECORRE TODOS LOS CAMINOS EN m_camins. 
 	// MIRA LAS REFS DE TODOS LOS NODOS GUARDADOS EN m_refsNodes de CamiSolucio,
 	// LOS BUSCA EN m_nodesVia de MapaSOlucio USANDO EL REF, Y LOS METE EN m_coordsNodes de CamiSolucio
-	std::vector<std::string> refNodes;
 	Coordinate coords;
-	//Util::escriuEnMonitor("Hi ha n camins: " + std::to_string(m_camins.size()));
 	for (int i = 0; i < m_camins.size(); i++)
 	{
-		//Util::escriuEnMonitor("Processat");
-		refNodes = m_camins[i]->getRefsNodes();
+		const std::vector<std::string>& refNodes = m_camins[i]->getRefsNodes();
 		for (int j = 0; j < refNodes.size(); j++)
 		{
 			auto it = m_nodesVia.find(refNodes[j]);
 			if (it != m_nodesVia.end()) {
 				coords = it->second;
 				m_camins[i]->addCoords(coords);
-				//Util::escriuEnMonitor(refNodes[j]);
 			}
 			else {
-				//Util::escriuEnMonitor("Nodo no trobat: ");
-				//Util::escriuEnMonitor(refNodes[j]);
 			}
 		}
 	}
@@ -300,27 +336,21 @@ void MapaSolucio::processNodesIntoCamins()
 PuntDeInteresBotigaSolucio* MapaSolucio::constructBotiga(XmlElement& x)
 {
 	
-	std::string name = extractValueFills(x, "name", "");
+	std::string name = extractValueFills(x, "name");
 	Coordinate coords = extractCoordinates(x);
-	std::string shopValue = extractValueFills(x, "shop", "");
+	std::string shopValue = extractValueFills(x, "shop");
 	std::string opening_hours;
 	std::string wheelchairValue;
-	bool wheelchair = false;;
-	if (findValueFills(x, "wheelchair", ""))
-	{
-		wheelchairValue = extractValueFills(x, "wheelchair", "");
-		
-	}
+	bool wheelchair = false;
+
+
+	findValueFills(x, "wheelchair",wheelchairValue);
+	findValueFills(x, "opening_hours", opening_hours);
+	
 	if (wheelchairValue == "yes")
 	{
 		wheelchair = true;
 	}
-
-	if (findValueFills(x, "opening_hours", ""))
-	{
-		opening_hours = extractValueFills(x, "opening_hours", "");
-	}
-	
 
 	return new PuntDeInteresBotigaSolucio(shopValue, opening_hours,
 		wheelchair, coords, name);
@@ -328,42 +358,38 @@ PuntDeInteresBotigaSolucio* MapaSolucio::constructBotiga(XmlElement& x)
 
 PuntDeInteresRestaurantSolucio* MapaSolucio::constructRestaurant(XmlElement& x)
 {
-	std::string name = extractValueFills(x, "name", "");
+	std::string name = extractValueFills(x, "name");
 	Coordinate coords = extractCoordinates(x);
 	std::string tipusCuina;
 	std::string wheelchairValue;
-	bool wheelchair = false;;
+	bool wheelchair = false;
 
-	if (findValueFills(x, "wheelchair", ""))
-	{
-		wheelchairValue = extractValueFills(x, "wheelchair", "");
+	findValueFills(x, "wheelchair", wheelchairValue);
+	findValueFills(x, "cuisine", tipusCuina);
 
-	}
 	if (wheelchairValue == "yes")
 	{
 		wheelchair = true;
-	}
-	if (findValueFills(x, "cuisine", ""))
-	{
-		tipusCuina = extractValueFills(x, "cuisine", "");
 	}
 
 	return new PuntDeInteresRestaurantSolucio(tipusCuina, wheelchair, coords, name);
 }
 
 
-bool MapaSolucio::findValueAtribut(XmlElement& x, const std::string& searchString)
+bool MapaSolucio::findValueAtribut(XmlElement& x, const std::string& searchString, std::string& outStr)
 {
 	for (int i = 0; i < x.atributs.size(); i++)
 	{
 		if (x.atributs[i].first == searchString)
 		{
+			outStr = x.atributs[i].second;
 			return true;
 		}
 	}
 	return false;
 }
-bool MapaSolucio::findValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia = "")
+
+bool MapaSolucio::findValueFills(XmlElement& x, const std::string& searchString, const std::string& referencia)
 {
 	for (int i = 0; i < x.fills.size(); i++) {
 		// Iterem i avaluem tots els fills que son tags
@@ -373,8 +399,6 @@ bool MapaSolucio::findValueFills(XmlElement& x, const std::string& searchString,
 				Util::kvDeTag(x.fills[i].second);
 			// Comprovem que es el tag que busquem
 			if (valorTag.first == searchString) {
-				//permetMobilitatReduida =
-					//(valorTag.second == "yes") ? true : false;
 				return true;
 			}
 		}
@@ -384,6 +408,35 @@ bool MapaSolucio::findValueFills(XmlElement& x, const std::string& searchString,
 			{
 				if (x.fills[i].second[j].first == "ref" && x.fills[i].second[j].second == referencia)
 				{
+					return true;
+				}
+			}
+		}
+	}
+	return false;
+}
+
+bool MapaSolucio::findValueFills(XmlElement& x, const std::string& searchString, std::string& outStr, const std::string& referencia)
+{
+	for (int i = 0; i < x.fills.size(); i++) {
+		// Iterem i avaluem tots els fills que son tags
+		if (x.fills[i].first == "tag") {
+			// Emmagatzemem el valor d’aquest tag
+			std::pair<std::string, std::string> valorTag =
+				Util::kvDeTag(x.fills[i].second);
+			// Comprovem que es el tag que busquem
+			if (valorTag.first == searchString) {
+				outStr = valorTag.second;
+				return true;
+			}
+		}
+		else if (x.fills[i].first == "nd")
+		{
+			for (int j = 0; j < x.fills[i].second.size(); j++)
+			{
+				if (x.fills[i].second[j].first == "ref" && x.fills[i].second[j].second == referencia)
+				{
+					outStr = referencia;
 					return true;
 				}
 			}
@@ -417,8 +470,6 @@ std::string MapaSolucio::extractValueFills(XmlElement& x, const std::string& sea
 				Util::kvDeTag(x.fills[i].second);
 			// Comprovem que es el tag que busquem
 			if (valorTag.first == searchString) {
-				//permetMobilitatReduida =
-					//(valorTag.second == "yes") ? true : false;
 				return valorTag.second;
 			}
 		}
